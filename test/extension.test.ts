@@ -38,11 +38,11 @@ function host(mode = 'tui', sessionDir = '/nonexistent') {
   return { pi, ctx, catalog, commands, renderers, events, entries, notices, noticeLevels,
     run: (arg: string, command = 'token') => commands.get(command).handler(arg, ctx) };
 }
-test('register token and token-usage only; invalid inputs never scan or read model lists', async t => {
+test('register query and connect commands; invalid inputs never scan or read model lists', async t => {
   const root = await temporary(t); process.env.PI_CODING_AGENT_DIR = root;
   t.after(() => { delete process.env.PI_CODING_AGENT_DIR; });
   const h = host();
-  assert.deepEqual([...h.commands.keys()], ['token', 'token-usage']);
+  assert.deepEqual([...h.commands.keys()], ['token', 'token-usage', 'token-connect']);
   Object.defineProperty(h.ctx, 'scopedModels', { get() { throw new Error('must not read invalid query scope'); } });
   for (const arg of ['', '15', 'help', '0d', '-1h', '1w']) await h.run(arg);
   assert.equal(h.entries.length, 0); assert.match(h.notices.join(' '), /token xh/);

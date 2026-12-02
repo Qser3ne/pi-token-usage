@@ -1,5 +1,28 @@
 # 验证记录
 
+## `/token-connect` 一键接入（2026-12-02）
+
+本轮在现有 T 工作区直接实现，未创建分支，未提交或推送。设计见 `docs/superpowers/specs/2026-12-02-token-connect-design.md`，实施计划见 `docs/superpowers/plans/2026-12-02-token-connect.md`。
+
+- Task 1/2（地址展开与只读身份验证、受保护原子配置）：定向 19 项中 18 通过、1 项原生 Windows 专用跳过；Linux 下真实 POSIX `0600/0700`、快照竞争、锁和原子替换均通过。
+- Task 3（遮蔽输入与向导 UI）：7 项 secret-input 和 5 项 connect-ui 测试先 RED，再全部 GREEN；覆盖分段 bracketed paste、Kitty 可打印键、超长/控制字符、Esc 超时、外部 dispose、取消后迟到结果，以及每帧不泄露密钥和宽度约束。
+- Task 4（命令、生命周期和原生重载）：15 项命令测试先 RED，再全部 GREEN；覆盖非 TUI 拒绝、无参数回显、缺少 UI/重载能力、重复向导、地址/密钥/换目标取消、认证/保存失败、session_shutdown 发生在地址/探测/保存阶段、保存成功但重载失败，以及成功路径只调用一次 `ctx.reload()`。扩展命令顺序断言更新为 `token`、`token-usage`、`token-connect`。
+- Task 5（真实宿主与交付门）：`test/connect-host.test.ts` 在隔离 agentDir 中用实际 Pi 1.7 bundled SDK 执行 `/token-connect`，注入 HTTPS identity/registration/sync 响应并通过真实 `session.bindExtensions()`/`session.reload()` 路径重载。断言 0 次模型调用、密钥不出现在 transcript 或通知、`shutdown:reload`/`start:reload` 各一次、重载后仅一个上传器（identity 2 次 = 连接验证 1 + 上传器 1，register 1 次，sync 1 次）、配置文件 `0600` 和状态目录 `0700`。同一测试在默认 Pi 1.5.0 开发包和 `PI_HOST_BUNDLE` 指向的实际 Pi 1.7.0 bundle 下均通过。
+- 完整门（最终修复后）：T `npm test` 212 项中 211 通过、1 项跳过（原生 Windows 专用），`npm run typecheck`、`npm pack --dry-run --json`、`git diff --check` 通过；打包清单包含新源文件且不含测试、配置或密钥。
+- 原生 Windows：将当前源码和 `connect-config.test.ts` 暂存到独立临时目录，在 Windows Node 24.19.0 上运行，10 项通过、2 项 POSIX 专用跳过；其中真实 DACL 测试验证显式 Everyone 授权被替换、文件为空时先设 ACL、密钥不进入子进程参数或输出。
+- P（`pi-qser3ne-patch`）只读回归：274 项单元 + 4 项集成通过，typecheck 通过，仓库无改动；未出现第二上传器或命令冲突。
+
+只读独立审查在首次完整门后给出 0 项 Critical、3 项 Important、1 项 Minor。按影响重新分级后全部进入一次修复；前三项先写失败回归，平台测试断言直接修正：
+
+- 保存已完成但 session_shutdown 随后到达时，命令原先仍发布会触发旧上下文重载的成功通知；现在保留已提交配置，改为“已保存、未自动重载”，不再调用过期的 `ctx.reload()`。
+- Kitty 编码的 Esc/Backspace/Ctrl-U/Ctrl-C 原先被忽略或误当普通字符；现在使用 Pi TUI 原生 `parseKey`/`decodeKittyPrintable`/`matchesKey` 处理，逗号/事件释放也安全忽略。
+- 宿主主动 dispose 探测组件时原先只移除监听器，可能让迟到身份继续保存或让向导永久挂起；现在 dispose 会中止工作并只结算一次，成功后宿主 dispose 不会抹掉已验证身份。
+- 宿主测试原先硬编码 Linux 设备名，在 macOS/Windows 会失败；改为按 `process.platform` 推导。该测试仍只在当前平台运行，不冒充跨平台宿主人工作业。
+
+修复后完整门为 212 项（211 通过、1 跳过的原生 Windows 专用项）；上述四项均有 RED→GREEN 定向回归，未再二次派发独立审查。
+
+未执行：人工 TUI 键盘/粘贴交互、真实服务器部署或真实 provider/生产账本测试、Windows 上的实际 Pi TUI `/token-connect`。宿主测试使用合成 HTTPS 响应和临时 agentDir；原生 Windows 测试只覆盖配置/ACL 单元，不冒充人工 TUI 验收。
+
 ## 多机开发版验收（2026-11-30）
 
 本轮使用 Node 22.23.4、Pi 1.5.0 开发依赖及实际 1.7.0 bundled loader。全部为临时合成数据、loopback 测试服务和受控 fetch；不使用真实 provider 凭据，不部署或更改现有配置。

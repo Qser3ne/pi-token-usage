@@ -1,6 +1,6 @@
 # pi-token-usage
 
-通过两个 Pi 命令，查询已保存 token 用量；默认本机跨项目、跨会话，可选多机统计服务。仅统计发起方当前 `/model` 默认名单，不连接服务商接口、不产生模型调用。
+通过 Pi 命令查询已保存 token 用量；默认本机跨项目、跨会话，可选多机统计服务，并提供 `/token-connect` 一键接入。仅统计发起方当前 `/model` 默认名单，不连接服务商接口、不产生模型调用。
 
 多机统计为可选预览功能，不会自动部署或启用。接入、隐私、备份和故障说明见 [客户端](docs/remote-client.md) 与 [独立统计服务](docs/remote-server.md)。配置为可选 `<agentDir>/pi-token-usage.json`；无配置保持本地行为，显式远端失败不回退本机。
 
@@ -22,7 +22,12 @@
 /token 24h
 /token 7d
 /token 12h
+/token-connect
 ```
+
+`/token-connect` 只在交互式 TUI 中运行，不接受命令行参数（避免密钥进入宿主历史）。向导依次询问服务器地址和密钥：密钥使用遮蔽输入，不会回显、写入会话或日志。输入纯 IP、主机名或 `IP:端口` 时展开为 `https://<地址>/pi-token-usage`；输入完整 HTTPS URL 时保留其显式基路径。仅支持 HTTPS，不跟随重定向，也不在多个猜测路径间轮流发送密钥。
+
+向导先以 5 秒总期限验证认证和服务器身份，通过后以受保护临时文件原子保存 `<agentDir>/pi-token-usage.json`，再调用 Pi 原生重载启用。相同 URL 复用既有设备和接入时间；更换 URL 会先确认，旧服务的已确认历史和未上传队列留在旧服务，不会迁移或删除。保存成功但重载失败时会明确提示手动执行 `/reload`。“认证验证通过”和“配置已保存”不代表后台登记或首轮上传已经完成；这些仍由 `session_start` 后的单上传器完成。
 
 ## 试用与安装
 
@@ -45,6 +50,8 @@ pi -e ./src/index.ts
 也可自行选择安装本地包：`pi install /absolute/path/to/pi-token-usage`。本地安装引用目录本身，请保留该目录。
 
 ## 运维与覆盖限制
+
+`/token-connect` 沿用现有远端配置格式和单上传器，不新增服务端接口。POSIX 下配置文件为 `0600`、状态目录为 `0700`；Windows 下只允许当前用户、SYSTEM 和 Administrators 访问后写入密钥。配置写入失败、权限失败或验证失败都不会改动原配置。
 
 统计依赖已保存源记录，不是服务商账单。远端仅从每台设备首次成功登记后入账，不回补旧历史；后台上传仅在 Pi 运行且已配置 remote 时启动。其他机器是否启用上报、未保存/删除、延迟及累计边界限制见客户端说明和 [token-accounting](docs/archive/token-accounting/archive.md)。
 

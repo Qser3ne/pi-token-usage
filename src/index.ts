@@ -10,14 +10,15 @@ import { createRemoteUsageRuntime } from './remote/runtime.ts';
 import { loadUsageSettings, type UsageSettings } from './remote/settings.ts';
 import { queryRemoteUsage } from './remote/query-client.ts';
 import { RemoteUsageError } from './remote/protocol.ts';
+import { registerConnectCommand } from './connect-command.ts';
 
 const reportType = 'pi-token-usage.report';
 export default function tokenUsage(pi: ExtensionAPI): void {
   const memoryCache = new SnapshotCache();
   let generation=0,sequence=0,queried=false,active:AbortController|undefined;
-  let remote:ReturnType<typeof createRemoteUsageRuntime>|undefined;
+  let remote:ReturnType<typeof createRemoteUsageRuntime>|undefined,connect:{cancelActive():void}|undefined;
   pi.on('session_shutdown',()=>{
-    generation++;active?.abort();const old=remote;remote=undefined;return old?.dispose();
+    connect?.cancelActive();generation++;active?.abort();const old=remote;remote=undefined;return old?.dispose();
   });
   pi.on('session_start',(_event,ctx)=>{
     generation++;active?.abort();remote??=createRemoteUsageRuntime({agentDir:getAgentDir()});remote.start(ctx);
@@ -72,4 +73,5 @@ export default function tokenUsage(pi: ExtensionAPI): void {
   }
   pi.registerCommand('token',{description:'查询当前模型列表的 Pi token 用量：/token xh 或 /token xd',handler:(args,ctx)=>query(args,ctx)});
   pi.registerCommand('token-usage',{description:'查询当前模型列表最近 24 小时的 Pi token 用量',handler:(args,ctx)=>query(args,ctx,true)});
+  connect=registerConnectCommand(pi);
 }

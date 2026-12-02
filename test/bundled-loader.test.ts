@@ -28,7 +28,7 @@ test('production-only independent extension loads in real Pi, local stays inert 
   try{
     loaded=await host.discoverAndLoadExtensions([join(pkg,'src/index.ts')],temp,temp);
     assert.deepEqual(loaded.errors,[]);assert.equal(loaded.extensions.length,1);assert.equal(network,0);
-    assert.deepEqual([...loaded.extensions[0].commands.keys()],['token','token-usage']);
+    assert.deepEqual([...loaded.extensions[0].commands.keys()],['token','token-usage','token-connect']);
     loaded.runtime.appendEntry=(type:string,data:unknown)=>reports.push({type,data});
     const ctx:any={mode:'print',hasUI:false,scopedModels:[],modelRegistry:{getAvailable:()=>[{provider:'fixture',id:'m'}]},
       sessionManager:{getSessionDir:()=>sessions},ui:{notify:()=>assert.fail('print must not invoke TUI')}};

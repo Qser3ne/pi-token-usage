@@ -105,7 +105,7 @@ test('live RPC token commands filter current scoped model pairs without starting
   assert.equal(records.some(r => r.type === 'agent_start'), false);
 });
 
-test('production-only package loads through actual Pi bundled loader with token and token-usage only', async t => {
+test('production-only package loads through actual Pi bundled loader with query and connect commands', async t => {
   const root = await temporary(t), pkg = join(root, 'package');
   await cp(join(repo, 'src'), join(pkg, 'src'), { recursive: true });
   await cp(join(repo, 'package.json'), join(pkg, 'package.json'));
@@ -117,7 +117,7 @@ test('production-only package loads through actual Pi bundled loader with token 
   try {
     assert.deepEqual(loaded.errors, []);
     assert.equal(loaded.extensions.length, 1);
-    assert.deepEqual([...loaded.extensions[0].commands.keys()], ['token', 'token-usage']);
+    assert.deepEqual([...loaded.extensions[0].commands.keys()], ['token', 'token-usage', 'token-connect']);
     assert.equal(loaded.runtime.pendingNativeProviderRegistrations.length, 0);
     assert.equal(loaded.extensions[0].tools.size, 0);
   } finally { loaded.runtime.invalidate(); }
