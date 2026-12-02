@@ -2,9 +2,17 @@
 
 ## Purpose
 
-定义本地用量报告的持久化、模型明细、缓存命中率及历史兼容展示。
+定义本地/全局用量报告的持久化、模型明细、加权缓存命中率及旧报告兼容。
 
 ## Requirements
+
+### Requirement: 可选全局元数据
+
+远端 UsageReport SHALL 保留相同基础字段并增加 remote；显示“全局已上报用量”、当前模型名单、北京时间（UTC+8）范围、生成时间和设备最近上报。覆盖不足 SHALL 用安全枚举/通用说明显示，MUST 不把已收到数据描述为完整实时账单。
+
+- TUI 历史 renderer 与 RPC 文本 SHALL 一致，远端返回的设备/模型/诊断字符串 MUST 验证且拒绝控制字符。
+- 旧报告缺 remote SHALL 继续原本本地时间/警告隐藏行为；不重新查询或改写旧数据。
+- today 远端 SHALL 按 Asia/Shanghai 自然日；滚动 /token-usage 与 /token 24h MUST 不改变为自然日。
 
 ### Requirement: 上下文外的持久报告
 
@@ -49,10 +57,10 @@
 
 ### Requirement: 诊断保存与显示边界
 
-来源缺失、损坏行和统计不确定性等 warnings SHALL 保存在报告数据中；界面 MUST 不展示整块精度警告标题、警告列表或来源脚注。
+来源缺失、损坏行和统计不确定性等 warnings SHALL 保存在报告数据中；本地及历史报告 MUST 继续隐藏整块精度警告与来源脚注。远端新报告的覆盖信息按下节单独显示，不能泄露原始本地错误。
 
 #### Scenario: 报告带有内部诊断
 
-- **WHEN** 成功查询的报告包含 warnings
+- **WHEN** 成功的本地/旧版报告包含 warnings
 - **THEN** TUI 与 RPC SHALL 仍按普通报告显示，不附精度警告区或来源脚注
 - **AND** 隐藏诊断 MUST 不被描述为数据完整保证；参数错误及真正查询失败仍按[查询规则](../token-query/archive.md)通知

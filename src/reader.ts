@@ -6,17 +6,18 @@ import { splitSummary } from './subagents.ts';
 import type { UsageRecord } from './types.ts';
 
 export interface FileSnapshot {
-  version: 4; path: string; device: number; inode: number; size: number;
+  version: 5; sessionKey?: string; path: string; device: number; inode: number; size: number;
   mtimeMs: number; ctimeMs: number; offset: number; boundaryHash: string; prefixHash: string;
   headerValid: boolean; parentSource?: string; startedAt?: number; records: UsageRecord[]; warnings: string[];
 }
-export async function discoverFiles(roots: string[]): Promise<{ files: string[]; warnings: string[] }> {
+export async function discoverFiles(roots: string[], signal?: AbortSignal): Promise<{ files: string[]; warnings: string[] }> {
   const files = new Set<string>(), warnings: string[] = [], visited = new Set<string>();
   let pending: string[] = [];
   const enqueue = (path: string) => {
     if (!visited.has(path)) { visited.add(path); pending.push(path); }
   };
   for (const root of roots) {
+    signal?.throwIfAborted();
     if (!root) continue;
     try { enqueue(await realpath(resolve(root))); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') warnings.push(`无法读取会话根目录：${root}`); }
@@ -26,6 +27,7 @@ export async function discoverFiles(roots: string[]): Promise<{ files: string[];
     let next = 0;
     async function worker(): Promise<void> {
       while (next < batch.length) {
+        signal?.throwIfAborted();
         const path = batch[next++];
         try {
           // Recheck queued directories: their type may have changed since readdir.
@@ -83,18 +85,19 @@ async function hashBytes(file: FileHandle, start: number, length: number): Promi
   const { bytesRead } = await file.read(buffer, 0, length, start);
   return createHash('sha256').update(buffer.subarray(0, bytesRead)).digest('hex');
 }
-export async function readUsageFile(path: string, previous?: FileSnapshot): Promise<FileSnapshot> {
+export async function readUsageFile(path: string, previous?: FileSnapshot, signal?: AbortSignal): Promise<FileSnapshot> {
+  signal?.throwIfAborted();
   const file = await open(path, 'r');
   try {
     const stat = await file.stat();
-    const sameFile = previous?.version === 4 && previous.path === path && previous.device === stat.dev && previous.inode === stat.ino;
+    const sameFile = previous?.version === 5 && previous.path === path && previous.device === stat.dev && previous.inode === stat.ino;
     if (sameFile && previous.size === stat.size && previous.mtimeMs === stat.mtimeMs && previous.ctimeMs === stat.ctimeMs) return previous;
     const boundarySize = Math.min(previous?.offset ?? 0, 256);
     const prefixSize = Math.min(previous?.offset ?? 0, 4096);
     const append = sameFile && previous.headerValid && stat.size > previous.size && previous.offset <= previous.size &&
       await hashBytes(file, previous.offset - boundarySize, boundarySize) === previous.boundaryHash &&
       await hashBytes(file, 0, prefixSize) === previous.prefixHash;
-    const snapshot: FileSnapshot = { version: 4, path, device: stat.dev, inode: stat.ino, size: stat.size,
+    const snapshot: FileSnapshot = { version: 5, sessionKey: append ? previous.sessionKey : undefined, path, device: stat.dev, inode: stat.ino, size: stat.size,
       mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, offset: append ? previous.offset : 0, boundaryHash: '', prefixHash: '',
       headerValid: append ? previous.headerValid : false, parentSource: append ? previous.parentSource : undefined,
       startedAt: append ? previous.startedAt : undefined, records: append ? [...previous.records] : [], warnings: [] };
@@ -102,8 +105,9 @@ export async function readUsageFile(path: string, previous?: FileSnapshot): Prom
     const warn = (text: string) => warnings.add(`${path}：${text}`);
     let pending = Buffer.alloc(0), first = !append;
     if (stat.size > snapshot.offset) {
-      const stream = file.createReadStream({ start: snapshot.offset, end: stat.size - 1, autoClose: false });
+      const stream = file.createReadStream({ start: snapshot.offset, end: stat.size - 1, autoClose: false, signal });
       for await (const chunk of stream.iterator({ destroyOnReturn: false })) {
+        signal?.throwIfAborted();
         pending = pending.length ? Buffer.concat([pending, chunk]) : chunk;
         let newline: number;
         while ((newline = pending.indexOf(10)) >= 0) {
@@ -118,6 +122,7 @@ export async function readUsageFile(path: string, previous?: FileSnapshot): Prom
             first = false;
             snapshot.headerValid = entry?.type === 'session' && typeof entry.id === 'string';
             if (!snapshot.headerValid) break;
+            snapshot.sessionKey = recordKey(entry!.id);
             if (typeof entry?.parentSession === 'string') snapshot.parentSource = resolve(dirname(path), entry.parentSession);
             const startedAt = typeof entry?.timestamp === 'string' ? Date.parse(entry.timestamp) : NaN;
             if (Number.isFinite(startedAt)) snapshot.startedAt = startedAt;

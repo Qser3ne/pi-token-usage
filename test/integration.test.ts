@@ -17,7 +17,8 @@ test('npm package contains the executable extension and user documentation witho
   assert.equal(packed.status, 0, packed.stderr);
   const files: string[] = JSON.parse(packed.stdout)[0].files.map((file: { path: string }) => file.path);
   assert.ok(files.includes('src/index.ts')); assert.ok(files.includes('README.md'));
-  assert.ok(files.includes('docs/verification.md'));
+  for (const file of ['docs/verification.md','docs/remote-server.md','docs/remote-client.md','src/server/main.ts','src/remote/uploader.ts']) assert.ok(files.includes(file),file);
+  assert.equal(files.some(path=>/\\.(?:sqlite|db|jsonl)$/.test(path)||path.endsWith('pi-token-usage.json')),false);
   assert.equal(files.some(path => path.startsWith('test/') || path.startsWith('node_modules/')), false);
 });
 

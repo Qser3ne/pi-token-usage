@@ -1,0 +1,35 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { temporary } from './fixtures.ts';
+import { openUsageStore } from '../src/server/store.ts';
+import { createUsageServer } from '../src/server/http.ts';
+import { openClientState } from '../src/remote/client-state.ts';
+import { createTransport } from '../src/remote/transport.ts';
+import { createUploader } from '../src/remote/uploader.ts';
+import { readAccountingSnapshot } from '../src/server/accounting-worker.ts';
+import type { RemoteQuery } from '../src/remote/protocol.ts';
+const T=1800000000000;
+test('an unchanged returning parent republishes relationship proof without changing wire facts or device identity',async t=>{
+  if(process.platform==='win32'){t.skip('requires file-symlink privileges');return;}
+  const root=await temporary(t),sessions=join(root,'sessions');await mkdir(sessions);
+  const parent=join(root,'parent.jsonl'),link=join(root,'selected.jsonl');
+  const header=(id:string,ts:number,parentSession?:string)=>JSON.stringify({type:'session',id,timestamp:new Date(ts).toISOString(),parentSession})+'\n';
+  const entry=(id:string,ts:number,n:number)=>JSON.stringify({type:'message',id,timestamp:new Date(ts).toISOString(),message:{role:'assistant',provider:'p',model:'m',usage:{input:n,totalTokens:n}}})+'\n';
+  const original=header('parent',T-100)+entry('a',T+1,10)+entry('b',T+2,20);
+  await writeFile(parent,original);await symlink(parent,link,'file');
+  const path=join(root,'server.db'),store=openUsageStore(path),server=createUsageServer({store,registrationToken:'test-key',now:()=>T});
+  await new Promise<void>(yes=>server.listen(0,'127.0.0.1',yes));
+  const target={url:'http://127.0.0.1:'+(server.address() as any).port,token:'test-key',allowInsecureHttp:true};
+  const state=openClientState(root,target),uploader=createUploader({agentDir:root,state,transport:createTransport(target),now:()=>T}),device=state.deviceId;
+  t.after(async()=>{await uploader.dispose();state.close();server.closeAllConnections();await new Promise<void>(yes=>server.close(()=>yes()));store.close();});
+  uploader.refresh([sessions,link]);await uploader.flush();
+  await rm(parent);await writeFile(join(sessions,'child.jsonl'),header('child',T+10,link)+entry('c',T+11,30));await uploader.flush();
+  const query:RemoteQuery={version:1,range:{start:T,end:T+100,amount:1,unit:'h'},allowedModels:[{provider:'p',id:'m'}]};
+  const unknown=readAccountingSnapshot(path,query,T+100,{maxComponent:2});assert.equal(unknown.usage.totalTokens,60);assert.ok(unknown.remote!.diagnostics.includes('source-incomplete'));
+  await writeFile(parent,original);await uploader.flush();
+  const known=readAccountingSnapshot(path,query,T+100);assert.equal(known.usage.totalTokens,60);assert.deepEqual(known.remote!.diagnostics,[]);
+  assert.throws(()=>readAccountingSnapshot(path,query,T+100,{maxComponent:2}),e=>(e as any).code==='component-capacity','freshly captured relationship joins the parent and child despite identical source headers');
+  assert.equal(state.pendingCount(),0);assert.equal(state.deviceId,device);assert.equal(state.binding().activationAt,T);
+});

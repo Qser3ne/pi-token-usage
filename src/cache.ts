@@ -8,7 +8,7 @@ export { SnapshotCache } from './memory-cache.ts';
 function cachePath(dir: string, path: string): string { return join(dir, recordKey(path) + '.json'); }
 function valid(value: unknown, path: string): value is FileSnapshot {
   const v = value as FileSnapshot;
-  if (!v || v.version !== 4 || v.path !== path || typeof v.headerValid !== 'boolean' ||
+  if (!v || v.version !== 5 || v.path !== path || typeof v.headerValid !== 'boolean' ||
       typeof v.boundaryHash !== 'string' || typeof v.prefixHash !== 'string') return false;
   for (const field of ['device', 'inode', 'size', 'offset', 'mtimeMs', 'ctimeMs'] as const) {
     if (typeof v[field] !== 'number' || !Number.isFinite(v[field]) || v[field] < 0) return false;
@@ -16,6 +16,7 @@ function valid(value: unknown, path: string): value is FileSnapshot {
   if (!Number.isSafeInteger(v.offset) || !Number.isSafeInteger(v.size) || v.offset > v.size) return false;
   if ((v.parentSource !== undefined && typeof v.parentSource !== 'string') ||
       (v.startedAt !== undefined && !Number.isFinite(v.startedAt))) return false;
+  if (v.headerValid && (typeof v.sessionKey !== 'string' || !/^[a-f0-9]{64}$/.test(v.sessionKey))) return false;
   if (!Array.isArray(v.warnings) || !v.warnings.every(w => typeof w === 'string') || !Array.isArray(v.records)) return false;
   return v.records.every(r => r && typeof r.key === 'string' && typeof r.timestamp === 'number' && Number.isFinite(r.timestamp) &&
     r.source === path && typeof r.kind === 'string' && !!normalizeUsage(r.usage) &&

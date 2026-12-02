@@ -1,5 +1,23 @@
 # 验证记录
 
+## 多机开发版验收（2026-11-30）
+
+本轮使用 Node 22.23.4、Pi 1.5.0 开发依赖及实际 1.7.0 bundled loader。全部为临时合成数据、loopback 测试服务和受控 fetch；不使用真实 provider 凭据，不部署或更改现有配置。
+
+- 两隔离 agentDir 实际 HTTP 上传 110 + 990、加权 CH9%、复制去重、接入前 99 排除；已登记设备断网先入队，删除已捕获源后重启服务仍只补传一次；北京时间零点 today 切日和无回退均覆盖。
+- 真实独立 Node 进程共享 SQLite 状态，回执丢失/重启/并发 ack、拒绝写入回滚进度、2000 sources/1000 observations 分批、身份/token 代次、损坏/未知 schema 均有断言。
+- 全局 worker 的迟到明细、窗口前覆盖、未来大汇总、不同接入 scope、继承/预热/压缩、时间别名、整数溢出、组件容量（小 cap 注入）、4+16 admission/取消释放均覆盖。
+- 未授权与伪造设备、chunked 超限、畸形 JSON/字段/控制字符、slow request、重定向、stalled body 5s 总期限及 reader 关闭、正文/路径/凭据哨兵覆盖；全局命令和 today 的 session/model/config 迟到结果隔离。
+- 默认本地保持原测试，并通过真实生产形态加载；独立扩展的远端动态 SQLite/上传也通过实际 Pi 1.7 loader。补丁 loader 验证原生 footer、额度/命令共存、只读全局 today、无第二上传器/数据库及失败 unavailable。
+
+最终自测：T 160/160；P 273/273 单元 + 4/4 集成；两仓库 typecheck、T 打包预检和 git diff --check 均通过；另有 T/P 各 1/1 实际 Pi 1.7 loader、P 4/4 Pi 1.7 integration。13 个 vendor 模块与 T 源逐文件一致，development provenance 明示未发布。
+
+验证命令：T 的 npm test、npm run typecheck、npm pack --dry-run；P 的 npm test、npm run typecheck、纯模块再生成比对及 Pi 1.7 integration/bundled-loader；两仓库 git diff --check。最终数量、日志和决策记录在任务验收账本。已获授权的只读独立审查发现 1 项 P1：父来源出现/消失会改变引用并堵住持久队列；普通目录/选定文件软链接、双向变化共 4 个真实 HTTP/SQLite 场景先失败后修复通过。续审确认 P1 关闭，另指出软链接重定向会按目标创建时间重新绑定旧父关系（P2）。已增加双向代际重定向/新子会话、迟到/缺时间/相同时刻的父证据、未变父头恢复、跨重启和原型 schema 拒绝测试；最终实现把匿名父代际证据与路径事实分离，事务固定首次捕获的代际，父头身份/时间匹配后才建立关系。最终授权的聚焦只读复核给出 OK，确认 P1/P2 关闭且无新发现；其范围仅为本次修复，不是全功能重新审批或发布授权。审查者检查源码/断言/日志而未独立执行测试；RED/GREEN 与复核证据分开记录，不把作者自测冒充审查者执行。
+
+未做真实 Windows Pi 运行、人工 TUI /reload、真实服务部署、断电/强杀写入、真实磁盘填满或 100000 观测压力测试。Windows/POSIX 匿名关系与共享会话身份使用合成路径夹具验证；写入失败使用 SQLite 拒绝触发器模拟，不冒充实际磁盘故障。源未保存、已删未捕获、长期离线和不可证明累计边界仍受文档覆盖限制。
+
+下述各节为之前的历史验收，92 项及旧快照协议不是本轮总数。
+
 ## 自动测试
 
 执行环境：Node.js 22.23.4、Pi 1.5.0 开发接口、TypeScript 5.9.x。

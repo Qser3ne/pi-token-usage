@@ -9,7 +9,9 @@
   "files": [
     "src",
     "README.md",
-    "docs/verification.md"
+    "docs/verification.md",
+    "docs/remote-server.md",
+    "docs/remote-client.md"
   ],
   "pi": {
     "extensions": [
@@ -21,7 +23,8 @@
   },
   "scripts": {
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "server": "node --experimental-strip-types src/server/main.ts"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",

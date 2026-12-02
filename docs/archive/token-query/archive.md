@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义本机用量查询的命令、时间范围、当前模型名单和查询生命周期，不调用模型或服务商接口。
+定义默认本机及可选远端用量查询的命令、滚动时间、当前模型名单和生命周期；不调用模型或服务商接口。
 
 ## Requirements
 
@@ -45,7 +45,7 @@
 
 ### Requirement: 本地执行与生命周期
 
-查询 SHALL 读取本地已保存记录并生成[报告](../token-report/archive.md)，MUST 不触发 agent turn 或把结果加入模型上下文。
+未配置 remote 时，查询 SHALL 读取本地已保存记录并生成[报告](../token-report/archive.md)，MUST 不触发 agent turn 或把结果加入模型上下文。
 
 #### Scenario: 首次查询或会话替换
 
@@ -53,6 +53,15 @@
 - **THEN** 有 UI 时 SHALL 提示首次读取可能较慢
 - **AND** 查询完成前发生会话替换或关闭时 MUST 不向新会话追加旧报告或发送迟到错误
 - **AND** 真正统计失败 SHALL 在当前有效会话有 UI 时以错误通知，不伪造零结果
+
+### Requirement: 可选全局查询
+
+有效命令 SHALL 从对应 agentDir 读取 pi-token-usage.json；存在 remote 时 MUST 只查询统计服务，显式发送冻结名单和绝对时间窗，MUST 不自动登记查询方或启动第二个上传器。
+
+- 远端错误或损坏配置 SHALL 安全报不可用，不追加旧报告、不回退本机/全历史/假零。
+- 查询总期限 SHALL 为 5s，覆盖 identity 与 body，MUST 拒绝重定向、超额及不匹配 range/scope/model 的响应。
+- 名单、会话、配置及更新的查询代次发生变化，MUST 拒绝迟到 success/error；默认本地亦保留生命周期隔离。
+- 远端查询模块 MUST 不导入 SQLite、provider 认证或上传器；已持久匿名身份 pin/本实例已知身份变化 SHALL 拒绝同 URL 的替换服务。
 
 ### Requirement: 运行时依赖边界
 

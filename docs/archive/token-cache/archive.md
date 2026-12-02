@@ -6,6 +6,16 @@
 
 ## Requirements
 
+### Requirement: 远端状态不是可清理缓存
+
+remote-v1 下按规范 URL 哈希分区的 SQLite SHALL 持久保存设备/服务身份、activationAt、待确认批次和观测进度；MUST 采用事务、WAL 和 busy_timeout，处理跨进程并发，而不是原子 JSON 覆盖。
+
+- token 轮换 SHALL 使旧连接代次不能确认新绑定；同 URL 的不同 serverId MUST 拒绝，不自动重置或转发旧 pending。
+- credential-free identity.json SHALL 与绑定成功一起发布，供只读查询 pin 使用；发布失败 MUST 不提交部分可用登记。它不含密钥。
+- 服务端账本 schema 2 SHALL 持久保存首次父代际绑定及迟到头的预期时间；客户端状态独立保持 schema 1。未部署的服务端原型 schema 1 MUST 拒绝，不自动迁移或重新注册。
+- 数据库损坏/不支持 schema MUST 拒绝，不覆盖清空；备份须 SQLite 一致快照或停全部写入者并保留 WAL，不宣称旧备份能恢复已确认后丢失数据。
+- 清理 cache-v1 MUST 不删除 remote-v1；设备重新接入、服务切换或迁移仅由操作者备份后显式决定。操作细节见 [客户端说明](../../remote-client.md)。
+
 ### Requirement: 数据最小化与缓存位置
 
 磁盘缓存 SHALL 位于 Pi agent directory 的 pi-token-usage/cache-v1/，跟随 PI_CODING_AGENT_DIR；MUST 只保存统计记录、时间、provider/model、哈希和最小来源元数据，不保存对话正文。
@@ -14,7 +24,7 @@
 
 - **WHEN** 用户使用非默认 agent directory 查询
 - **THEN** SHALL 在对应目录内读写缓存，不固定使用 ~/.pi/agent
-- **AND** 缓存 SHALL 使用文件快照协议 version=4，旧协议或无效快照从源会话重建，目录名不因此改变
+- **AND** 缓存 SHALL 使用文件快照协议 version=5，旧协议或无效快照从源会话重建，目录名不因此改变
 
 ### Requirement: 每次验证源文件
 
@@ -59,7 +69,7 @@
 
 ### Requirement: 有界扫描并发
 
-目录发现 SHALL 最多 8 路并发，来源读取 SHALL 最多 4 路并发；MUST 不新增后台监视器或周期性历史扫描。
+目录发现 SHALL 最多 8 路并发，来源读取 SHALL 最多 4 路并发；默认本地模式 MUST 不启动后台扫描。显式远端模式的合并/周期采集见统计档案，取消 SHALL 中止流式读取并拒绝迟到发布。
 
 #### Scenario: 重复查询大型历史
 

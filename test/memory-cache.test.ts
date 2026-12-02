@@ -4,7 +4,7 @@ import * as cache from '../src/cache.ts';
 import type { FileSnapshot } from '../src/reader.ts';
 
 function snapshot(path: string, warnings: string[] = []): FileSnapshot {
-  return { version: 4, path, device: 1, inode: 1, size: 0, offset: 0, mtimeMs: 1, ctimeMs: 1,
+  return { version: 5, sessionKey: 'a'.repeat(64), path, device: 1, inode: 1, size: 0, offset: 0, mtimeMs: 1, ctimeMs: 1,
     boundaryHash: '', prefixHash: '', headerValid: true, records: [], warnings };
 }
 function store(options?: { maxBytes?: number; maxEntries?: number }) {

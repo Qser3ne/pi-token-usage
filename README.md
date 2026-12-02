@@ -1,6 +1,8 @@
 # pi-token-usage
 
-通过两个 Pi 命令，查询本机跨项目、跨会话的已保存 token 用量；仅统计当前 `/model` 默认列表中的模型。无需连接服务商接口，不产生模型调用。
+通过两个 Pi 命令，查询已保存 token 用量；默认本机跨项目、跨会话，可选多机统计服务。仅统计发起方当前 `/model` 默认名单，不连接服务商接口、不产生模型调用。
+
+多机统计为可选预览功能，不会自动部署或启用。接入、隐私、备份和故障说明见 [客户端](docs/remote-client.md) 与 [独立统计服务](docs/remote-server.md)。配置为可选 `<agentDir>/pi-token-usage.json`；无配置保持本地行为，显式远端失败不回退本机。
 
 ## 行为档案
 
@@ -24,7 +26,7 @@
 
 ## 试用与安装
 
-环境：Node.js >=22.19.0、Pi（已针对 1.5.0 验证）。
+环境：Node.js >=22.19.0；兼容验证含 Pi 1.5.0/1.7.0 实际 bundled loader。可选远端状态使用内置 node:sqlite，Node 22 可能输出 ExperimentalWarning；默认本地模式不会加载它。
 
 安装独立 Git 仓库：
 
@@ -44,7 +46,7 @@ pi -e ./src/index.ts
 
 ## 运维与覆盖限制
 
-统计依赖本机已保存历史，不是服务商账单。其他机器、未保存或已删除记录等覆盖边界见 [token-accounting](docs/archive/token-accounting/archive.md)。
+统计依赖已保存源记录，不是服务商账单。远端仅从每台设备首次成功登记后入账，不回补旧历史；后台上传仅在 Pi 运行且已配置 remote 时启动。其他机器是否启用上报、未保存/删除、延迟及累计边界限制见客户端说明和 [token-accounting](docs/archive/token-accounting/archive.md)。
 
 缓存清理位置与注意事项见 [token-cache](docs/archive/token-cache/archive.md)。不要删除源 `sessions/` 来清理扩展缓存；强制清空两级缓存时，删除扩展缓存后再执行 `/reload`。
 

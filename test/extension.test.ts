@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appendFile, mkdir, readdir, rename, rm } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import type { ExtensionAPI, ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 import extension from '../src/index.ts';
 import { temporary, session, message } from './fixtures.ts';
@@ -200,6 +201,43 @@ test('invalid arguments still warn and true collection failures remain errors', 
   assert.equal(h.noticeLevels.at(-1), 'error');
 });
 
+test('configured remote queries do not scan/fallback and old model/config/session responses cannot publish',async t=>{
+  const root=await temporary(t),file=join(root,'pi-token-usage.json');
+  process.env.PI_CODING_AGENT_DIR=root;t.after(()=>{delete process.env.PI_CODING_AGENT_DIR;});
+  const target={url:'https://stats.example.invalid/'+randomUUID(),token:'shared-key'},serverId=randomUUID();
+  await writeFile(file,JSON.stringify({remote:target}));
+  let offline=false,hold=false,lateFailure=false,release:(()=>void)|undefined,requests:any[]=[];
+  t.mock.method(globalThis,'fetch',async(url:any,init:any)=>{
+    if(offline)throw Error('PRIVATE_ERROR');
+    if(String(url).endsWith('/identity'))return new Response(JSON.stringify({version:1,serverId,serverTime:Date.now()}));
+    const q=JSON.parse(init.body);requests.push(q);
+    if(hold)await new Promise<void>(yes=>{release=yes;});
+    if(lateFailure)throw Error('PRIVATE_LATE_ERROR');
+    return new Response(JSON.stringify({scope:'current-models',range:q.range,usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0},
+      models:[],warnings:[],recordCount:0,remote:{serverId,generatedAt:Date.now(),devices:[],diagnostics:[]}}));
+  });
+  const h=host('rpc',root);
+  await h.run('24h');assert.equal(h.entries.length,1);assert.ok(h.entries[0].data.remote);
+  assert.match(h.notices.at(-1)!,/全局已上报用量/);
+  offline=true;await h.run('24h');assert.equal(h.entries.length,1);assert.match(h.notices.at(-1)!,/全局用量不可用/);
+  offline=false;hold=true;
+  const pending=h.run('24h');
+  while(!release)await new Promise(yes=>setImmediate(yes));
+  h.catalog.available=[];release();await pending;assert.equal(h.entries.length,1);
+  hold=false;await h.run('24h');assert.deepEqual(requests.at(-1).allowedModels,[]);
+  assert.equal(h.entries.length,2);
+  for(const invalidate of ['config','session'])for(const outcome of ['success','error']){
+    release=undefined;hold=true;lateFailure=outcome==='error';const count:number=h.entries.length,notices:number=h.notices.length;
+    const work=h.run('24h');while(!release)await new Promise(yes=>setImmediate(yes));
+    if(invalidate==='config')await writeFile(file,JSON.stringify({remote:{...target,url:target.url+'/'+randomUUID()}}));
+    else h.events.get('session_shutdown')();
+    (release as unknown as ()=>void)();await work;assert.equal(h.entries.length,count);assert.equal(h.notices.length,notices);
+  }
+  hold=false;lateFailure=false;t.mock.method(Date,'now',()=>1800000000000);
+  await h.run('','token-usage');await h.run('24h');
+  assert.deepEqual(h.entries.at(-1).data,h.entries.at(-2).data);
+  assert.equal((await readdir(root)).includes('pi-token-usage'),false);
+});
 test('rpc displays text notification and session shutdown suppresses stale query output', async t => {
   const root = await temporary(t), sources = join(root, 'sessions'); await mkdir(sources);
   process.env.PI_CODING_AGENT_DIR = root; t.after(() => { delete process.env.PI_CODING_AGENT_DIR; });
