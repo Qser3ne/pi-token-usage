@@ -8,7 +8,7 @@
 
 ### Requirement: 命令入口
 
-扩展 SHALL 只注册 /token 与 /token-usage，不提供 /tokens 别名；/token-usage SHALL 固定查询最近 24 小时且拒绝额外参数，/token SHALL 要求正整数加 h 或 d 单位。
+扩展 SHALL 注册 /token、/token-usage 与 /token-connect，不提供 /tokens 别名；/token-usage SHALL 固定查询最近 24 小时且拒绝额外参数，/token SHALL 要求正整数加 h 或 d 单位。/token-connect 的连接向导行为见 [token-connect](../token-connect/archive.md)。
 
 #### Scenario: 参数无效
 
